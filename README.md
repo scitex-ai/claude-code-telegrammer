@@ -181,7 +181,7 @@ definitions, dashboard) for autonomous agent operation. See the
 - [Issues](https://github.com/ywatanabe1989/claude-code-telegrammer/issues) · [Pull Requests](https://github.com/ywatanabe1989/claude-code-telegrammer/pulls)
 
 <!-- SciTeX Convention: Footer (Four Freedoms + icon) -->
->Four Freedoms for Research
+>Four Freedoms for Scientific Research
 >
 >0. The freedom to **run** your research anywhere -- your machine, your terms.
 >1. The freedom to **study** how every step works -- from raw data to final manuscript.
