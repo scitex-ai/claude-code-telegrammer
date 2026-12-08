@@ -59,10 +59,9 @@ let stmtContextChat: Statement | null = null;
 
 // ── Schema ─────────────────────────────────────────────────────────────────
 
-// busy_timeout FIRST (concurrency fix — see ts/test/multiprocess-sqlite.test.ts):
+const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 const SCHEMA_SQL = `
-PRAGMA busy_timeout = 5000;
-PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
 
@@ -121,6 +120,29 @@ CREATE INDEX IF NOT EXISTS idx_att_message ON attachments(message_row_id);
 
 // ── Init ───────────────────────────────────────────────────────────────────
 
+function enableWal(connection: Database): void {
+  const deadline = performance.now() + SQLITE_BUSY_TIMEOUT_MS;
+  // The initial WAL transition can return SQLITE_BUSY immediately when
+  // another process is opening the database, even with busy_timeout set.
+  while (true) {
+    try {
+      connection.exec("PRAGMA journal_mode = WAL");
+      return;
+    } catch (error) {
+      const remaining = deadline - performance.now();
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "SQLITE_BUSY" ||
+        remaining <= 0
+      ) {
+        throw error;
+      }
+      Bun.sleepSync(Math.min(25, remaining));
+    }
+  }
+}
+
 export function initStore(): void {
   // FAIL LOUD before we touch a single byte: a test run whose hermetic preload
   // did not load is about to open the LIVE production database. Silently
@@ -129,8 +151,16 @@ export function initStore(): void {
   // lib/hermetic-guard.ts). Guard the act, not the intention.
   assertHermeticTestStore(process.env.NODE_ENV, STATE_DIR, tmpdir());
 
-  db = new Database(DB_PATH, { create: true });
-  db.exec(SCHEMA_SQL);
+  const connection = new Database(DB_PATH, { create: true });
+  try {
+    connection.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
+    enableWal(connection);
+    connection.exec(SCHEMA_SQL);
+  } catch (error) {
+    connection.close();
+    throw error;
+  }
+  db = connection;
 
   // Seed meta with schema version
   db.prepare(

@@ -72,9 +72,10 @@ describe("multi-process concurrent writers against the shared WAL-mode store", (
       // code AND a stack trace on stderr, neither of which is present here.
       const errorIndicators =
         /SQLITE_BUSY|database is locked|Uncaught|unhandled|corrupt/i;
-      expect(exit1).toBe(0);
+      if (exit1 !== 0 || exit2 !== 0) {
+        throw new Error(`Worker exits ${exit1}, ${exit2}:\n${stderr1}\n${stderr2}`);
+      }
       expect(stderr1).not.toMatch(errorIndicators);
-      expect(exit2).toBe(0);
       expect(stderr2).not.toMatch(errorIndicators);
       expect(stdout1).toContain(`worker 1 wrote ${ROWS_PER_WORKER} rows`);
       expect(stdout2).toContain(`worker 2 wrote ${ROWS_PER_WORKER} rows`);
